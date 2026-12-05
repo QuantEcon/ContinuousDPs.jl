@@ -9,7 +9,7 @@
 # tensor-product basis function formed by the first nonzero function of
 # every dimension
 @inline function _basis_row_parts(fec::FunEvalCache{N}, x) where N
-    # `map` over the cache tuple, not `caches[d]`: see `funeval_point!`
+    # `map` over the cache tuple, not `fec.caches[d]`: see `funeval_point!`
     firsts_nvals = map(point_evalbase!, fec.caches, _coords(x, Val(N)))
     firsts = map(first, firsts_nvals)
     nvals = map(last, firsts_nvals)
@@ -79,7 +79,7 @@ end
 function _sub_basis_row!(A::Matrix{Float64}, i::Int, fec::FunEvalCache{N},
                          x, coef::Float64) where N
     nvals, base = _basis_row_parts(fec, x)
-    valvecs = ntuple(d -> fec.caches[d].vals, Val(N))
+    valvecs = map(cache -> cache.vals, fec.caches)
     strides = fec.strides
     vals1 = valvecs[1]
     nvals1 = nvals[1]
@@ -119,7 +119,7 @@ function _append_basis_row!(Is::Vector{Int}, Js::Vector{Int},
                             Vs::Vector{Float64}, i::Int,
                             fec::FunEvalCache{N}, x, coef::Float64) where N
     nvals, base = _basis_row_parts(fec, x)
-    valvecs = ntuple(d -> fec.caches[d].vals, Val(N))
+    valvecs = map(cache -> cache.vals, fec.caches)
     strides = fec.strides
     vals1 = valvecs[1]
     nvals1 = nvals[1]

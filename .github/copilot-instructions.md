@@ -123,6 +123,7 @@ ALWAYS run these validation steps after making changes:
 ### Point-evaluation kernels (`src/point_eval.jl`)
 - `FunEvalCache(basis)` + `funeval_point!(fec, C, x)`: non-allocating single-point evaluation of an interpolant; `DerivFunEvalCache(basis, order)` + `set_coefs!` for partial derivatives via coefficient differentiation.
 - CONTRACT: these kernels must reproduce `BasisMatrices.evalbase`/`funeval` semantics exactly, including behavior outside the interpolation domain; `test/test_point_eval.jl` enforces agreement at machine precision. Any change here requires those tests.
+- `FunEvalCache.caches` is a tuple with one cache type per basis parameter type, so it mixes types for bases such as Chebyshev x spline. Traverse it with `map` (as `funeval_point!` and the row updates in `src/policy_system.jl` do); do not index it as `fec.caches[d]` inside `ntuple` or a loop. Indexing a tuple of mixed types allocates (448 B per point for Chebyshev x spline) unless the compiler resolves the index statically, and a Julia nightly build (1.15.0-DEV.995) did not. The tuple of `DerivFunEvalCache`s (`dfecs`) has a single element type and may be indexed.
 - The file is deliberately self-contained (no DP-specific types): it is planned to move upstream to BasisMatrices.jl (issue #94). Do not add ContinuousDPs types to it, and do not make other files depend on its imports (import what you use explicitly).
 
 ### Action spaces (`src/cdp.jl`)

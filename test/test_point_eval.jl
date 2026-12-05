@@ -141,6 +141,14 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
             (Basis(LinParams(11, -1.5, 2.5)), 0.7),
             (Basis(ChebParams(8, 0.1, 2.), SplineParams(7, -1., 1., 3)),
              (0.7, 0.2)),
+            (Basis(SplineParams(7, 0.1, 2., 3), SplineParams(7, -1., 1., 3)),
+             (0.7, 0.2)),
+            (Basis(SplineParams(5, 0.1, 2., 3), ChebParams(6, -1., 1.),
+                   LinParams(5, 0., 1.)),
+             (0.7, 0.2, 0.4)),
+            # point given as a vector
+            (Basis(ChebParams(8, 0.1, 2.), SplineParams(7, -1., 1., 3)),
+             [0.7, 0.2]),
         ]
             C = randn(rng, length(basis))
             fec = FunEvalCache(basis)

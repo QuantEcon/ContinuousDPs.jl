@@ -1,5 +1,6 @@
 using BasisMatrices: ckron, evalbase
-using ContinuousDPs: evaluate_policy!, FunEvalCache, Interp, _CollocationProblem
+using ContinuousDPs: evaluate_policy!, FunEvalCache, Interp, _CollocationProblem,
+                     _sub_basis_row!, _append_basis_row!
 using QuantEcon: qnwnorm
 
 @testset "evaluate_policy!" begin
@@ -76,5 +77,35 @@ using QuantEcon: qnwnorm
         C = Vector{Float64}(undef, n)
         evaluate_policy!(colloc_cdp, X, C)
         @test C ≈ evaluate_policy_ref(colloc_cdp, X) rtol=1e-9
+    end
+
+    # The row updates of the system assembly do not allocate, also on
+    # bases mixing parameter types
+    @testset "non-allocating row updates: $label" for (label, basis, x) in [
+        ("Spline x Spline",
+         Basis(SplineParams(8, 0., 1., 3), SplineParams(6, 0., 1., 2)),
+         (0.7, 0.2)),
+        ("Cheb x Spline",
+         Basis(ChebParams(8, 0., 1.), SplineParams(6, 0., 1., 3)),
+         (0.7, 0.2)),
+        ("Spline x Cheb x Lin",
+         Basis(SplineParams(5, 0., 1., 3), ChebParams(6, 0., 1.),
+               LinParams(5, 0., 1.)),
+         (0.7, 0.2, 0.4)),
+    ]
+        fec = FunEvalCache(basis)
+        n = length(basis)
+
+        A = zeros(2, n)
+        _sub_basis_row!(A, 2, fec, x, 0.5)
+        @test (@allocated _sub_basis_row!(A, 2, fec, x, 0.5)) == 0
+
+        # Triplet buffers with capacity for the appended entries
+        Is, Js, Vs = Int[], Int[], Float64[]
+        foreach(v -> sizehint!(v, 2n), (Is, Js, Vs))
+        _append_basis_row!(Is, Js, Vs, 2, fec, x, 0.5)
+        foreach(empty!, (Is, Js, Vs))
+        @test (@allocated _append_basis_row!(Is, Js, Vs, 2, fec, x,
+                                             0.5)) == 0
     end
 end
