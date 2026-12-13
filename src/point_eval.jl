@@ -251,9 +251,9 @@ end
 @inline _coord(x::Real, d::Int) = x
 @inline _coord(x, d::Int) = @inbounds x[d]
 
-@inline _coords(x::Real, ::Val{1}) = (x,)
+# The coordinates of the point `x` as a tuple of length `N`
 @inline _coords(x::NTuple{N,Real}, ::Val{N}) where N = x
-@inline _coords(x, ::Val{N}) where N = ntuple(d -> @inbounds(x[d]), Val(N))
+@inline _coords(x, ::Val{N}) where N = ntuple(d -> _coord(x, d), Val(N))
 
 """
     funeval_point!(fec::FunEvalCache{N}, C, x) -> Float64
