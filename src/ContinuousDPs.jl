@@ -17,7 +17,7 @@ include("inner_solvers.jl")
 include("policy_system.jl")
 include("lq_approx.jl")
 # Inserting (repeated) breakpoints, e.g. at kinks of the value function
-include("insert_breaks.jl")
+include("breaks.jl")
 
 export
     ContinuousDP, solve, VFI, PFI, LQA,
