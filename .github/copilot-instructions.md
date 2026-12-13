@@ -106,7 +106,6 @@ ALWAYS run these validation steps after making changes:
 │   ├── cdp_ex_optgrowth_jl.ipynb    # Optimal growth model example
 │   ├── cdp_ex_MF_jl.ipynb           # Miranda & Fackler examples
 │   ├── cdp_ex_odu.jl                # Search with learning (belief MDP, callable weights)
-│   ├── cdp_ex_kink.jl               # C^1 kink at a known location, solved with insert_breaks
 │   └── lqapprox_jl.ipynb            # LQ approximation examples
 └── Project.toml             # Package dependencies and metadata
 ```

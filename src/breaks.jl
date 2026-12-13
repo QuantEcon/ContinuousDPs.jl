@@ -16,19 +16,40 @@ of the package needs to know about them.
 
 using BasisMatrices: BasisParams, SplineParams, LinParams, Basis
 
+# Points closer than this are treated as the same point, so that a location
+# that differs from a breakpoint only by rounding does not become a separate,
+# nearly coincident breakpoint (which would raise the effective multiplicity)
+_loc_tol(lb, ub) = sqrt(eps(Float64)) * (ub - lb)
+
 # Sorted `Float64` locations, checked to be distinct and strictly inside
-# `(lb, ub)`
+# `(lb, ub)`; `vec` makes a scalar location a one-element vector
 function _check_locs(locs, lb, ub)
-    ls = sort!(Float64[l for l in locs])
-    all(l -> lb < l < ub, ls) || throw(ArgumentError(
+    ls = sort!(vec(Float64[l for l in locs]))
+    tol = _loc_tol(lb, ub)
+    all(l -> lb + tol < l < ub - tol, ls) || throw(ArgumentError(
         "locs must lie strictly inside ($lb, $ub)"))
     allunique(ls) || throw(ArgumentError("locs must be distinct"))
     return ls
 end
 
+# Sorted copy of `breaks` in which each of `locs` has multiplicity at least
+# `multiplicity`
+function _insert_breaks(breaks, locs, multiplicity)
+    b = collect(Float64, breaks)
+    lb, ub = b[1], b[end]
+    tol = _loc_tol(lb, ub)
+    for l in _check_locs(locs, lb, ub)
+        # A location within the tolerance of a breakpoint is that breakpoint
+        i = findfirst(x -> abs(x - l) <= tol, b)
+        i === nothing || (l = b[i])
+        append!(b, fill(l, max(multiplicity - count(==(l), b), 0)))
+    end
+    return sort!(b)
+end
+
 """
     insert_breaks(p::SplineParams, locs; multiplicity=1) -> SplineParams
-    insert_breaks(p::LinParams, locs) -> LinParams
+    insert_breaks(p::LinParams, locs; multiplicity=1) -> LinParams
     insert_breaks(basis::Basis, dim::Integer, locs; multiplicity=1) -> Basis
 
 Return a copy of the basis parameters `p` (or of `basis`, with the parameters
@@ -48,16 +69,19 @@ continuity of the spline there so that the kink can be represented.
 - `basis::Basis`, `dim::Integer`: Basis and the dimension whose parameters are
   modified; the other dimensions are unchanged. Chebyshev dimensions have no
   breakpoints and are rejected.
-- `locs`: Collection of locations, distinct and strictly inside the interval
-  covered by `p`; pass `()` for none (`p` is returned unchanged).
+- `locs`: Location or collection of locations, distinct and strictly inside the
+  interval covered by `p`; with an empty collection no breakpoint is added.
+  Points closer than `sqrt(eps())` times the length of the interval are treated
+  as the same point: a location that close to a breakpoint of `p` stands for
+  that breakpoint, two locations that close are merged into one, and a location
+  that close to an endpoint is rejected.
 - `multiplicity::Integer`: Multiplicity each location has in the result. For a
   spline of degree `k`, `multiplicity = 1` gives `C^(k-1)` (no kink),
   `multiplicity = 2` gives `C^(k-2)`, and so on down to `multiplicity = k` for
   `C^0`; it must not exceed `k`. A location that is already a breakpoint of
   `p` is repeated up to `multiplicity` in total, never reduced. A piecewise
-  linear basis is `C^0` at every breakpoint, so it takes no `multiplicity`
-  (through a `Basis`, only `multiplicity = 1` is accepted for such a
-  dimension); locations that are already breakpoints are left as they are.
+  linear basis is `C^0` at every breakpoint, so only `multiplicity = 1` is
+  accepted there; locations that are already breakpoints are left as they are.
 
 # Examples
 
@@ -76,41 +100,26 @@ basis = insert_breaks(basis, 1, [0.0]; multiplicity=2)
 function insert_breaks(p::SplineParams, locs; multiplicity::Integer=1)
     1 <= multiplicity <= p.k || throw(ArgumentError(
         "multiplicity must be between 1 and the spline degree k = $(p.k)"))
-    b = collect(Float64, p.breaks)
-    ls = _check_locs(locs, b[1], b[end])
-    isempty(ls) && return p
-    for l in ls
-        append!(b, fill(l, max(multiplicity - count(==(l), b), 0)))
-    end
-    return SplineParams(sort!(b), 0, p.k)
+    return SplineParams(_insert_breaks(p.breaks, locs, multiplicity), 0, p.k)
 end
 
-function insert_breaks(p::LinParams, locs)
-    b = collect(Float64, p.breaks)
-    ls = _check_locs(locs, b[1], b[end])
-    isempty(ls) && return p
-    return LinParams(sort!(unique!(vcat(b, ls))), 0)
+function insert_breaks(p::LinParams, locs; multiplicity::Integer=1)
+    multiplicity == 1 || throw(ArgumentError(
+        "a piecewise linear basis takes multiplicity = 1"))
+    return LinParams(_insert_breaks(p.breaks, locs, multiplicity), 0)
 end
+
+insert_breaks(p::BasisParams, locs; multiplicity::Integer=1) =
+    throw(ArgumentError(
+        "insert_breaks supports SplineParams and LinParams, not $(typeof(p))"))
 
 function insert_breaks(basis::Basis{N}, dim::Integer, locs;
                        multiplicity::Integer=1) where {N}
     1 <= dim <= N || throw(ArgumentError(
         "dim must be between 1 and the number of dimensions $N"))
     new_params = ntuple(N) do i
-        i == dim ? _insert_breaks(basis.params[i], locs, multiplicity) :
+        i == dim ? insert_breaks(basis.params[i], locs; multiplicity) :
                    basis.params[i]
     end
     return Basis(new_params...)
 end
-
-_insert_breaks(p::SplineParams, locs, multiplicity) =
-    insert_breaks(p, locs; multiplicity=multiplicity)
-
-function _insert_breaks(p::LinParams, locs, multiplicity)
-    multiplicity == 1 || throw(ArgumentError(
-        "a piecewise linear basis takes multiplicity = 1"))
-    return insert_breaks(p, locs)
-end
-
-_insert_breaks(p::BasisParams, locs, multiplicity) = throw(ArgumentError(
-    "insert_breaks supports SplineParams and LinParams, not $(typeof(p))"))

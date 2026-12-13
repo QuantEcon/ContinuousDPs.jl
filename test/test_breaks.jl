@@ -24,10 +24,16 @@ using BasisMatrices: BasisMatrix, Expanded, funeval
         @test count(==(p.breaks[5]), q.breaks) == 2 && length(q.breaks) == 25
         @test insert_breaks(q, [p.breaks[5]]; multiplicity=1).breaks == q.breaks
 
-        # no locations: unchanged; evenly spaced input gets explicit breaks
-        @test insert_breaks(p, ()) === p
+        # a scalar location
+        @test insert_breaks(p, 0.0; multiplicity=2).breaks == b
+
+        # evenly spaced input gets explicit breaks, also with no locations
         pe = SplineParams([0.0, 1.0], 11, 3)
         @test pe.evennum == 11
+        q0 = insert_breaks(pe, ())
+        @test q0.evennum == 0 && q0.breaks == collect(pe.breaks)
+        q0 = insert_breaks(p, ())
+        @test q0.breaks == p.breaks && q0.breaks !== p.breaks   # a copy
         qe = insert_breaks(pe, [0.5]; multiplicity=2)
         @test qe.evennum == 0 && length(qe.breaks) == 12
         @test count(==(0.5), qe.breaks) == 2        # already one; topped up
@@ -43,7 +49,39 @@ using BasisMatrices: BasisMatrix, Expanded, funeval
         q = insert_breaks(p, [0.1, 0.5])
         @test q isa LinParams && q.evennum == 0
         @test q.breaks == [0.0, 0.1, 0.25, 0.5, 0.75, 1.0]   # 0.5 not repeated
-        @test insert_breaks(p, ()) === p
+        @test insert_breaks(p, [0.1]; multiplicity=1).breaks ==
+            insert_breaks(p, 0.1).breaks == [0.0, 0.1, 0.25, 0.5, 0.75, 1.0]
+        @test_throws ArgumentError insert_breaks(p, [0.1]; multiplicity=2)
+        @test insert_breaks(p, [nextfloat(0.5)]).breaks == p.breaks
+        q0 = insert_breaks(LinParams([0.0, 1.0], 5), ())
+        @test q0.evennum == 0 && q0.breaks == p.breaks
+    end
+
+    # Locations that differ from a breakpoint, an endpoint, or each other only
+    # by rounding must not create nearly coincident breakpoints
+    @testset "locations within rounding" begin
+        p = SplineParams(11, 0.0, 1.0, 3)
+        x = p.breaks[4]                                         # 0.3
+        for mult in 1:3, l in (0.1 + 0.2, 0.3, prevfloat(x), nextfloat(x))
+            q = insert_breaks(p, [l]; multiplicity=mult)
+            @test count(==(x), q.breaks) == mult
+            @test length(q.breaks) == 11 + (mult - 1)
+        end
+
+        for mult in 1:3
+            @test_throws ArgumentError insert_breaks(
+                p, [prevfloat(1.0)]; multiplicity=mult)
+            @test_throws ArgumentError insert_breaks(
+                p, [nextfloat(0.0)]; multiplicity=mult)
+
+            # two locations one rounding step apart are merged
+            q = insert_breaks(p, [0.55, nextfloat(0.55)]; multiplicity=mult)
+            @test q.breaks ==
+                insert_breaks(p, [0.55]; multiplicity=mult).breaks
+        end
+
+        # the tolerance does not merge points that are merely close
+        @test length(insert_breaks(p, [x + 1e-6]).breaks) == 12
     end
 
     @testset "Basis" begin
@@ -63,6 +101,7 @@ using BasisMatrices: BasisMatrix, Expanded, funeval
         @test_throws ArgumentError insert_breaks(lb, 1, [0.5]; multiplicity=2)
 
         @test_throws ArgumentError insert_breaks(basis, 2, [0.0])   # Chebyshev
+        @test_throws ArgumentError insert_breaks(cp, [0.0])
         @test_throws ArgumentError insert_breaks(basis, 3, [0.0])   # no such dim
         @test_throws ArgumentError insert_breaks(basis, 0, [0.0])
     end
@@ -131,6 +170,16 @@ using BasisMatrices: BasisMatrix, Expanded, funeval
             @test res.converged
             pf = ContinuousDPs.PolicyFunction(res)
             @test maximum(abs.([pf(s) for s in s_test] .- x_star)) < 5e-3
+        end
+
+        # locations within rounding of a breakpoint or of each other, at the
+        # highest multiplicity, must not make the collocation system singular
+        p = even(s_min, s_max, 14)
+        for locs in ([nextfloat(p.breaks[7])], [1.0, nextfloat(1.0)])
+            basis = Basis(insert_breaks(p, locs; multiplicity=3))
+            res = solve(cdp, CollocationSolver(basis; algorithm=PFI),
+                        verbose=0)
+            @test res.converged
         end
     end
 end
