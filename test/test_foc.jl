@@ -108,6 +108,47 @@ using QuantEcon: qnwlogn
         @test ws.dfecs === nothing  # Lin basis: FOC unavailable
     end
 
+    # A spline of degree k is only C^0 at an interior breakpoint of
+    # multiplicity k, so such a basis must take the derivative-free path
+    @testset "automatic Brent for splines with a C^0 breakpoint" begin
+        foc_suitable = ContinuousDPs._foc_suitable
+        @test foc_suitable(SplineParams(10, -1., 1., 3))
+        @test foc_suitable(SplineParams([-1., -0.5, 0., 0.5, 1.], 0, 3))
+        # double breakpoint: C^1 for k = 3, C^0 for k = 2
+        @test foc_suitable(SplineParams([-1., -0.5, 0., 0., 0.5, 1.], 0, 3))
+        @test !foc_suitable(SplineParams([-1., -0.5, 0., 0., 0.5, 1.], 0, 2))
+        # triple breakpoint: C^0 for k = 3
+        @test !foc_suitable(
+            SplineParams([-1., -0.5, 0., 0., 0., 0.5, 1.], 0, 3))
+        # only interior breakpoints count
+        @test ContinuousDPs._max_interior_multiplicity(
+            [0., 0., 0.3, 0.5, 0.5, 1., 1., 1.]) == 2
+        @test ContinuousDPs._max_interior_multiplicity([0., 1.]) == 0
+
+        # V(s) = -|s| is C^0 at 0 and is represented exactly by a cubic
+        # spline with a triple breakpoint there. With next state x[1] - 0.5
+        # the optimal action is (0.5, 0.7) at every state, where both
+        # penalty terms vanish and the next state is at the kink. The
+        # gradient-based solver for multidimensional actions stalled at a
+        # wrong action on this problem.
+        basis = Basis(SplineParams([-1., -0.5, 0., 0., 0., 0.5, 1.], 0, 3))
+        f(s, x) = -abs(s) - (x[1] + x[2] - 1.2)^2 - 0.1 * (x[2] - 0.7)^2
+        g(s, x, e) = x[1] - 0.5
+        cdp_kink = ContinuousDP(
+            f, g, 0.9, [0.0], [1.0],
+            ContinuousActions{2}(s -> (0., 0.), s -> (1., 1.)))
+        S = vec(nodes(basis)[1])
+        for method in (PFI, VFI)
+            res = solve(cdp_kink, CollocationSolver(basis; algorithm=method),
+                        verbose=0)  # inner_solver defaults to :foc
+            @test res.converged
+            @test res.V ≈ -abs.(S) atol=1e-6
+            @test res.X ≈ repeat([0.5 0.7], length(S)) atol=1e-6
+            ws = CDPWorkspace(ContinuousDPs._colloc(res))
+            @test ws.dfecs === nothing
+        end
+    end
+
     @testset "argument errors" begin
         basis = Basis(ChebParams(10, s_min, s_max))
         @test_throws ArgumentError CollocationSolver(basis;

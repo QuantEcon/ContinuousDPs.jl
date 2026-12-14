@@ -66,6 +66,9 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
             # point as a Vector
             @test funeval_point!(fec, C, collect(x)) ≈ expected atol=1e-12 rtol=1e-10
         end
+        # a scalar point stands for that value in every coordinate
+        @test funeval_point!(fec, C, 0.3) ==
+              funeval_point!(fec, C, ntuple(_ -> 0.3, N))
     end
 
     # Reference: expanded derivative basis row built from per-dimension
@@ -170,6 +173,16 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
             (Basis(LinParams(11, -1.5, 2.5)), 0.7),
             (Basis(ChebParams(8, 0.1, 2.), SplineParams(7, -1., 1., 3)),
              (0.7, 0.2)),
+            # point given as a Vector
+            (Basis(ChebParams(8, 0.1, 2.), SplineParams(7, -1., 1., 3)),
+             [0.7, 0.2]),
+            # same parameter type in every dimension
+            (Basis(SplineParams(10, 0.1, 2., 3), SplineParams(7, -1., 1., 2)),
+             (0.7, 0.2)),
+            # three different parameter types
+            (Basis(SplineParams(6, 0.1, 2., 3), ChebParams(4, -1., 1.),
+                   LinParams(5, 0., 1.)),
+             (0.7, 0.2, 0.4)),
         ]
             C = randn(rng, length(basis))
             fec = FunEvalCache(basis)
