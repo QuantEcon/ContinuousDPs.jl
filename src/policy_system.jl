@@ -79,7 +79,7 @@ end
 function _sub_basis_row!(A::Matrix{Float64}, i::Int, fec::FunEvalCache{N},
                          x, coef::Float64) where N
     nvals, base = _basis_row_parts(fec, x)
-    valvecs = ntuple(d -> fec.caches[d].vals, Val(N))
+    valvecs = map(c -> c.vals, fec.caches)
     strides = fec.strides
     vals1 = valvecs[1]
     nvals1 = nvals[1]
@@ -119,7 +119,7 @@ function _append_basis_row!(Is::Vector{Int}, Js::Vector{Int},
                             Vs::Vector{Float64}, i::Int,
                             fec::FunEvalCache{N}, x, coef::Float64) where N
     nvals, base = _basis_row_parts(fec, x)
-    valvecs = ntuple(d -> fec.caches[d].vals, Val(N))
+    valvecs = map(c -> c.vals, fec.caches)
     strides = fec.strides
     vals1 = valvecs[1]
     nvals1 = nvals[1]
