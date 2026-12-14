@@ -59,6 +59,9 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
             # point as a Vector
             @test funeval_point!(fec, C, collect(x)) ≈ expected atol=1e-12 rtol=1e-10
         end
+        # a scalar point stands for that value in every coordinate
+        @test funeval_point!(fec, C, 0.3) ==
+              funeval_point!(fec, C, ntuple(_ -> 0.3, N))
     end
 
     # Reference: expanded derivative basis row built from per-dimension
