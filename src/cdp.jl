@@ -682,12 +682,29 @@ struct CDPWorkspace{TF<:FunEvalCache,TD,TX<:VecOrMat{Float64}}
 end
 
 # The FOC solver requires the fitted value function to be continuously
-# differentiable: any Chebyshev basis, or splines of degree >= 2. For
-# piecewise linear bases the derivative is a step function, on which
-# root-finding is meaningless.
+# differentiable: any Chebyshev basis, or splines of degree >= 2 in which no
+# interior breakpoint is repeated as many times as the degree (a spline of
+# degree k is only C^0 at a breakpoint of multiplicity k). For piecewise
+# linear bases the derivative is a step function, on which root-finding is
+# meaningless.
 _foc_suitable(p::ChebParams) = length(p) >= 2
-_foc_suitable(p::SplineParams) = p.k >= 2
+_foc_suitable(p::SplineParams) =
+    p.k >= 2 && _max_interior_multiplicity(p.breaks) < p.k
 _foc_suitable(p::BasisParams) = false
+
+# Largest multiplicity of an interior breakpoint in the sorted `breaks`
+# (0 if there is none)
+function _max_interior_multiplicity(breaks)
+    lb, ub = first(breaks), last(breaks)
+    mmax = m = 0
+    for i in eachindex(breaks)
+        b = breaks[i]
+        (b == lb || b == ub) && continue
+        m = breaks[i-1] == b ? m + 1 : 1
+        mmax = max(mmax, m)
+    end
+    return mmax
+end
 
 """
     CDPWorkspace(cp::_CollocationProblem; inner_solver=:foc)
@@ -1127,8 +1144,9 @@ itself (a [`ContinuousDP`](@ref)) holds only the model primitives.
   first-order condition identifies the maximizing action: it falls back to
   Brent maximization state-by-state when derivative evaluation is
   unavailable or non-finite (and is used only for continuously
-  differentiable bases: any Chebyshev, or splines of degree >= 2), but it
-  does not attempt to detect nonconcavity or multiple stationary points.
+  differentiable bases: any Chebyshev, or splines of degree >= 2 with no
+  interior breakpoint repeated as many times as the degree), but it does
+  not attempt to detect nonconcavity or multiple stationary points.
   Use `inner_solver=:brent` for the derivative-free path. The choice has
   no effect for discrete action spaces (solved by exact enumeration), but
   the value is still validated. With action-dependent shock weights
