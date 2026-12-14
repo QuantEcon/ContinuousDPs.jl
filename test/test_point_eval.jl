@@ -19,6 +19,10 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
         ("Spline k=3", SplineParams(13, -1.5, 2.5, 3)),
         ("Spline uneven breaks",
          SplineParams([-1.5, -1.2, -0.3, 0., 0.7, 1.9, 2.5], 0, 3)),
+        ("Spline double break",
+         SplineParams([-1.5, -1.2, -0.3, 0., 0., 0.7, 1.9, 2.5], 0, 3)),
+        ("Spline triple break",
+         SplineParams([-1.5, -1.2, -0.3, 0., 0., 0., 0.7, 1.9, 2.5], 0, 3)),
         ("Lin", LinParams(11, -1.5, 2.5)),
         ("Lin evennum", LinParams([-1.5, 2.5], 11)),
         ("Lin uneven breaks", LinParams([-1.5, -1.2, -0.3, 0., 0.7, 2.5], 0)),
@@ -45,6 +49,9 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
         ("Spline x Cheb x Lin",
          Basis(SplineParams(6, 0.1, 2., 3), ChebParams(4, -1., 1.),
                LinParams(5, 0., 1.))),
+        ("Spline double break x Cheb",
+         Basis(SplineParams([0.1, 0.6, 1.05, 1.05, 1.5, 2.], 0, 3),
+               ChebParams(5, -1., 1.))),
     ]
         N = ndims(basis)
         C = randn(rng, length(basis))
@@ -112,6 +119,28 @@ using ContinuousDPs: FunEvalCache, DerivFunEvalCache, funeval_point!,
                 expected = funeval_deriv(C, basis, x, order)
                 @test funeval_point!(dfec, N == 1 ? x[1] : x) ≈ expected atol=1e-10 rtol=1e-9
             end
+        end
+    end
+
+    # A cubic spline is C^(3-m) at a breakpoint of multiplicity m, so its
+    # derivative of order `ord` jumps there if ord > 3 - m. Exactly at such a
+    # point `DerivFunEvalCache` returns the left limit and `evalbase` the right
+    # limit. Both are valid, so that single point is left out of the comparison.
+    @testset "derivative agreement at repeated breaks: m=$m, order=$ord" for
+            m in (2, 3), ord in (1, 2)
+        kink = 0.
+        p = SplineParams([-1.5, -1.2, -0.3, fill(kink, m)..., 0.7, 1.9, 2.5],
+                         0, 3)
+        basis = Basis(p)
+        C = randn(rng, length(basis))
+        dfec = DerivFunEvalCache(basis, (ord,))
+        set_coefs!(dfec, C)
+        points = eval_points(-1.5, 2.5, [-1.2, -0.3, 0.7, 1.9])
+        append!(points, [kink - 1e-6, kink + 1e-6])
+        ord <= 3 - m && push!(points, kink)
+        for x in points
+            expected = funeval_deriv(C, basis, (x,), (ord,))
+            @test funeval_point!(dfec, x) ≈ expected atol=1e-10 rtol=1e-9
         end
     end
 

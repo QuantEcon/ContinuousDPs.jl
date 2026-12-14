@@ -49,6 +49,12 @@ simulate!
 approx_lq
 ```
 
+### Inserting Breakpoints (Kinked Value Functions)
+
+```@docs
+insert_breaks
+```
+
 ## Internal
 
 ```@autodocs
